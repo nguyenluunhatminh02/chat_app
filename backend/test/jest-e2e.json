@@ -1,0 +1,16 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testMatch": ["<rootDir>/**/*.e2e-spec.ts"],
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  }
+  ,
+  "moduleNameMapper": {
+    "^generated/(.*)$": "<rootDir>/../generated/$1",
+    "^src/(.*)$": "<rootDir>/../src/$1",
+    "^file-type$": "<rootDir>/__mocks__/file-type.js",
+    "^sharp$": "<rootDir>/__mocks__/sharp.js"
+  }
+}

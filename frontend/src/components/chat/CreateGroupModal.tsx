@@ -1,0 +1,211 @@
+import { useState } from 'react';
+import { useUsers } from '../../hooks/useUsers';
+import { useCreateConversation } from '../../hooks/useConversations';
+import { useAppContext } from '../../hooks/useAppContext';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Avatar, AvatarFallback } from '../ui/avatar';
+import { X, Check } from 'lucide-react';
+import type { User } from '../../types';
+import { toast } from 'react-hot-toast';
+
+interface CreateGroupModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) {
+  const { data: allUsers } = useUsers();
+  const { currentUserId } = useAppContext();
+  const createMutation = useCreateConversation();
+  
+  const [groupName, setGroupName] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+
+  // Filter out current user and filter by search
+  const availableUsers = (allUsers as User[])?.filter(u => u.id !== currentUserId) || [];
+  const filteredUsers = availableUsers.filter(u => 
+    u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.email.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const toggleUser = (userId: string) => {
+    const newSet = new Set(selectedUserIds);
+    if (newSet.has(userId)) {
+      newSet.delete(userId);
+    } else {
+      newSet.add(userId);
+    }
+    setSelectedUserIds(newSet);
+  };
+
+  const handleCreate = async () => {
+    if (!groupName.trim()) {
+      toast.error('Please enter a group name');
+      return;
+    }
+    if (selectedUserIds.size === 0) {
+      toast.error('Please select at least one member');
+      return;
+    }
+    
+    try {
+      await createMutation.mutateAsync({
+        type: 'GROUP',
+        title: groupName.trim(),
+        members: Array.from(selectedUserIds),
+      });
+      
+      toast.success(`Group "${groupName.trim()}" created successfully!`);
+      
+      // Reset and close
+      setGroupName('');
+      setSelectedUserIds(new Set());
+      setSearchQuery('');
+      onOpenChange(false);
+    } catch (error: any) {
+      console.error('Failed to create group:', error);
+      const message = error?.response?.data?.message || error?.message || 'Failed to create group';
+      toast.error(message);
+    }
+  };
+
+  const handleClose = () => {
+    setGroupName('');
+    setSelectedUserIds(new Set());
+    setSearchQuery('');
+    onOpenChange(false);
+  };
+
+  const selectedUsers = availableUsers.filter(u => selectedUserIds.has(u.id));
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[550px] max-h-[80vh] flex flex-col gap-0 overflow-hidden">
+        <DialogHeader>
+          <DialogTitle>Create Group Conversation</DialogTitle>
+        </DialogHeader>
+        
+        <div className="flex flex-col flex-1 pt-2 space-y-4 overflow-hidden">
+          {/* Group Name */}
+          <div>
+            <label className="block mb-1.5 text-sm font-medium text-foreground">
+              Group Name <span className="text-destructive">*</span>
+            </label>
+            <Input
+              placeholder="e.g., Marketing Team, Project Alpha"
+              value={groupName}
+              onChange={(e) => setGroupName(e.target.value)}
+              autoFocus
+              className="w-full"
+            />
+          </div>
+
+          {/* Selected Members Pills */}
+          {selectedUserIds.size > 0 && (
+            <div className="flex flex-wrap gap-2 p-3 border border-primary/20 rounded-lg bg-primary/5">
+              {selectedUsers.map(user => (
+                <div
+                  key={user.id}
+                  className="flex items-center gap-1.5 bg-card px-2.5 py-1 rounded-full border border-border text-sm"
+                >
+                  <span className="font-medium text-foreground truncate max-w-[150px]">
+                    {user.name || user.email}
+                  </span>
+                  <button
+                    onClick={() => toggleUser(user.id)}
+                    className="text-muted-foreground hover:text-destructive transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Search Users */}
+          <div>
+            <label className="block mb-1.5 text-sm font-medium text-foreground">
+              Add Members <span className="text-destructive">*</span> ({selectedUserIds.size} selected)
+            </label>
+            <Input
+              placeholder="Search users by name or email..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full"
+            />
+          </div>
+
+          {/* User List */}
+          <div className="flex-1 overflow-y-auto border border-border rounded-lg">
+            {filteredUsers.length === 0 ? (
+              <div className="p-4 text-sm text-center text-muted-foreground">
+                {searchQuery ? 'No users found' : 'No users available'}
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {filteredUsers.map((user) => {
+                  const isSelected = selectedUserIds.has(user.id);
+                  return (
+                    <button
+                      key={user.id}
+                      onClick={() => toggleUser(user.id)}
+                      className={`w-full text-left p-3 hover:bg-accent transition-colors ${
+                        isSelected ? 'bg-primary/8 border-l-2 border-primary' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Avatar className="h-9 w-9 flex-shrink-0">
+                          <AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
+                            {(user.name || user.email)[0].toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-foreground truncate">
+                            {user.name || 'Unnamed User'}
+                          </div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {user.email}
+                          </div>
+                        </div>
+
+                        <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                          isSelected 
+                            ? 'bg-primary border-primary' 
+                            : 'border-border'
+                        }`}>
+                          {isSelected && (
+                            <Check className="w-2.5 h-2.5 text-primary-foreground" />
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button 
+              variant="ghost" 
+              onClick={handleClose}
+            >
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleCreate}
+              disabled={!groupName.trim() || selectedUserIds.size === 0 || createMutation.isPending}
+            >
+              {createMutation.isPending ? 'Creating...' : `Create Group (${selectedUserIds.size} members)`}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
